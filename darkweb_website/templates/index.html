@@ -1,0 +1,145 @@
+{% extends "base.html" %}
+
+{% block content %}
+<div class="row">
+    <div class="col-md-12">
+        <div class="card">
+            <div class="card-header">
+                <h4>DarkWeb Threat Intelligence Dashboard</h4>
+            </div>
+            <div class="card-body">
+                <div class="row">
+                    <div class="col-md-3">
+                        <div class="card bg-dark">
+                            <div class="card-body text-center">
+                                <h5 id="threatCount">0</h5>
+                                <p class="text-muted">Total Threats</p>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="col-md-3">
+                        <div class="card bg-dark">
+                            <div class="card-body text-center">
+                                <h5 id="elkStatus">Checking...</h5>
+                                <p class="text-muted">ELK Status</p>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="col-md-3">
+                        <div class="card bg-dark">
+                            <div class="card-body text-center">
+                                <h5 id="lastUpdate">--:--</h5>
+                                <p class="text-muted">Last Update</p>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="col-md-3">
+                        <div class="card bg-dark">
+                            <div class="card-body text-center">
+                                <button class="btn btn-primary" onclick="sendTestThreat()">
+                                    Send Test Threat
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                
+                <hr>
+                
+                <h5>Recent Threats</h5>
+                <div class="table-responsive">
+                    <table class="table table-dark table-striped">
+                        <thead>
+                            <tr>
+                                <th>Time</th>
+                                <th>Type</th>
+                                <th>Source</th>
+                                <th>Description</th>
+                            </tr>
+                        </thead>
+                        <tbody id="threatsTable">
+                            <tr><td colspan="4" class="text-center">Loading threats...</td></tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+async function loadDashboard() {
+    try {
+        // Load health status
+        const healthRes = await fetch('/api/health');
+        const health = await healthRes.json();
+        document.getElementById('elkStatus').innerHTML = 
+            health.services.elasticsearch === 'online' ? 
+            '<span class="text-success">✓ Online</span>' : 
+            '<span class="text-danger">✗ Offline</span>';
+        
+        // Load threats
+        const threatsRes = await fetch('/api/threats');
+        const threatsData = await threatsRes.json();
+        
+        if (threatsData.success) {
+            document.getElementById('threatCount').textContent = threatsData.count;
+            
+            const table = document.getElementById('threatsTable');
+            table.innerHTML = '';
+            
+            threatsData.threats.forEach(threat => {
+                const row = document.createElement('tr');
+                const time = new Date(threat.timestamp).toLocaleTimeString();
+                row.innerHTML = `
+                    <td>${time}</td>
+                    <td><span class="badge bg-secondary">${threat.threat_type || 'Unknown'}</span></td>
+                    <td>${threat.source || 'Unknown'}</td>
+                    <td>${threat.description || 'No description'}</td>
+                `;
+                table.appendChild(row);
+            });
+        }
+        
+        // Update timestamp
+        document.getElementById('lastUpdate').textContent = 
+            new Date().toLocaleTimeString();
+            
+    } catch (error) {
+        console.error('Error loading dashboard:', error);
+    }
+}
+
+async function sendTestThreat() {
+    try {
+        const response = await fetch('/api/threats', {
+            method: 'POST',
+            headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify({
+                threat_type: 'test',
+                source: 'web_dashboard',
+                description: 'Test threat sent from web dashboard',
+                confidence_score: 75
+            })
+        });
+        
+        const result = await response.json();
+        
+        if (result.success) {
+            alert('Test threat sent successfully!');
+            loadDashboard(); // Refresh
+        } else {
+            alert('Error: ' + (result.error || 'Unknown error'));
+        }
+    } catch (error) {
+        alert('Error sending threat: ' + error.message);
+    }
+}
+
+// Load on page load
+document.addEventListener('DOMContentLoaded', loadDashboard);
+
+// Auto-refresh every 10 seconds
+setInterval(loadDashboard, 10000);
+</script>
+{% endblock %}

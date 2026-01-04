@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>AI Threat Intelligence Dashboard</title>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <style>
+        .ai-panel { background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); color: white; }
+        .prediction-card { background: #f8f9fa; border-left: 4px solid #28a745; }
+        .anomaly-card { background: #fff3cd; border-left: 4px solid #ffc107; }
+    </style>
+</head>
+<body>
+    <h1>🤖 AI-Powered Threat Intelligence</h1>
+    
+    <div class="dashboard">
+        <div class="ai-panel card">
+            <h3>AI Threat Predictions</h3>
+            <div id="ai-predictions">Loading...</div>
+            <canvas id="threatForecastChart" width="400" height="200"></canvas>
+        </div>
+        
+        <div class="prediction-card card">
+            <h3>Next Likely Threats</h3>
+            <div id="next-threats">Loading...</div>
+        </div>
+        
+        <div class="anomaly-card card">
+            <h3>AI Detected Anomalies</h3>
+            <div id="ai-anomalies">Loading...</div>
+        </div>
+    </div>
+    
+    <script>
+        // Load AI predictions
+        async function loadAIPredictions() {
+            const response = await fetch('/api/ai/predict');
+            const data = await response.json();
+            
+            if (data.success) {
+                document.getElementById('ai-predictions').innerHTML = 
+                    `Risk Level: <strong>${data.predictions.risk_level}</strong><br>
+                     Avg Threats/Hour: ${data.predictions.avg_predicted_threats}`;
+                
+                // Update chart
+                updateForecastChart(data.predictions.predictions);
+            }
+        }
+        
+        // Real-time AI analysis of new posts
+        async function analyzeNewPost(postText) {
+            const response = await fetch('/api/ai/classify', {
+                method: 'POST',
+                headers: {'Content-Type': 'application/json'},
+                body: JSON.stringify({text: postText})
+            });
+            return await response.json();
+        }
+        
+        setInterval(loadAIPredictions, 300000); // Every 5 minutes
+        loadAIPredictions();
+    </script>
+</body>
+</html>

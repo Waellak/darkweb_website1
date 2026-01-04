@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>DarkWeb Threat Intelligence</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <style>
+        body { background-color: #121212; color: #f8f9fa; }
+        .navbar { background-color: #1a1a1a; }
+        .card { background-color: #2d2d2d; margin-bottom: 20px; }
+        .threat-critical { color: #dc3545; }
+        .threat-high { color: #fd7e14; }
+        .threat-medium { color: #ffc107; }
+        .threat-low { color: #20c997; }
+    </style>
+</head>
+<body>
+    <nav class="navbar navbar-expand-lg navbar-dark">
+        <div class="container">
+            <a class="navbar-brand" href="/">🛡️ DarkWeb Monitor</a>
+            <div class="navbar-nav">
+                <a class="nav-link" href="/">Dashboard</a>
+                <a class="nav-link" href="/forum_posts">Forum Posts</a>
+                <a class="nav-link" href="/malware">Malware Logs</a>
+                <a class="nav-link" href="/stats">Statistics</a>
+                <a class="nav-link" href="/elk" target="_blank">ELK Dashboard</a>
+            </div>
+        </div>
+    </nav>
+    
+    <div class="container mt-4">
+        {% block content %}{% endblock %}
+    </div>
+    
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+    <script>
+        // Auto-refresh every 30 seconds
+        setTimeout(() => location.reload(), 30000);
+    </script>
+</body>
+</html>

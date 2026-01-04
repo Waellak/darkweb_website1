@@ -1,0 +1,812 @@
+{% extends "base.html" %}
+
+{% block title %}Threat Intelligence - DarkWeb Monitor{% endblock %}
+
+{% block content %}
+<div class="container-fluid mt-4">
+    <!-- Threat Intelligence Header -->
+    <div class="row mb-4">
+        <div class="col-12">
+            <div class="card">
+                <div class="card-header">
+                    <h4 class="mb-0">
+                        <i class="fas fa-skull-crossbones me-2"></i>
+                        Threat Intelligence Feed
+                    </h4>
+                </div>
+                <div class="card-body">
+                    <div class="row">
+                        <div class="col-md-8">
+                            <p class="mb-0">
+                                Real-time threat intelligence from dark web monitoring. Threats are automatically
+                                detected and analyzed for IoCs, malware mentions, and suspicious activity.
+                            </p>
+                        </div>
+                        <div class="col-md-4">
+                            <div class="d-flex gap-2">
+                                <button class="btn btn-outline-primary" onclick="toggleAutoRefresh()">
+                                    <i class="fas fa-sync-alt me-1"></i>
+                                    <span id="autoRefreshStatus">Auto-refresh: ON</span>
+                                </button>
+                                <button class="btn btn-outline-danger" onclick="exportThreats()">
+                                    <i class="fas fa-download me-1"></i>
+                                    Export
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Threat Filters -->
+    <div class="row mb-4">
+        <div class="col-12">
+            <div class="card">
+                <div class="card-body">
+                    <div class="row g-3">
+                        <div class="col-md-3">
+                            <label class="form-label">Threat Level</label>
+                            <select class="form-select bg-dark text-light" id="threatLevelFilter">
+                                <option value="">All Levels</option>
+                                <option value="critical">Critical</option>
+                                <option value="high">High</option>
+                                <option value="medium">Medium</option>
+                                <option value="low">Low</option>
+                                <option value="info">Info</option>
+                            </select>
+                        </div>
+                        <div class="col-md-3">
+                            <label class="form-label">Threat Type</label>
+                            <select class="form-select bg-dark text-light" id="threatTypeFilter">
+                                <option value="">All Types</option>
+                                <option value="malware_detection">Malware Detection</option>
+                                <option value="forum_post">Forum Post</option>
+                                <option value="malware_sale">Malware Sale</option>
+                                <option value="data_leak">Data Leak</option>
+                                <option value="exploit_kit">Exploit Kit</option>
+                            </select>
+                        </div>
+                        <div class="col-md-3">
+                            <label class="form-label">Time Range</label>
+                            <select class="form-select bg-dark text-light" id="timeRangeFilter">
+                                <option value="1">Last hour</option>
+                                <option value="6">Last 6 hours</option>
+                                <option value="24" selected>Last 24 hours</option>
+                                <option value="168">Last 7 days</option>
+                                <option value="720">Last 30 days</option>
+                            </select>
+                        </div>
+                        <div class="col-md-3">
+                            <label class="form-label">Confidence</label>
+                            <select class="form-select bg-dark text-light" id="confidenceFilter">
+                                <option value="0">Any confidence</option>
+                                <option value="80">High (80%+)</option>
+                                <option value="60">Medium (60%+)</option>
+                                <option value="40">Low (40%+)</option>
+                            </select>
+                        </div>
+                    </div>
+                    <div class="row mt-3">
+                        <div class="col-12">
+                            <button class="btn btn-primary me-2" onclick="applyFilters()">
+                                <i class="fas fa-filter me-1"></i> Apply Filters
+                            </button>
+                            <button class="btn btn-outline-secondary" onclick="resetFilters()">
+                                <i class="fas fa-redo me-1"></i> Reset
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Threats Table -->
+    <div class="row">
+        <div class="col-12">
+            <div class="card">
+                <div class="card-body p-0">
+                    <div class="table-responsive">
+                        <table class="table table-dark table-hover mb-0" id="threatsTable">
+                            <thead>
+                                <tr>
+                                    <th width="150">Timestamp</th>
+                                    <th width="120">Type</th>
+                                    <th width="100">Level</th>
+                                    <th width="100">Source</th>
+                                    <th width="120">Actor</th>
+                                    <th width="80">Confidence</th>
+                                    <th>Description</th>
+                                    <th width="100">Actions</th>
+                                </tr>
+                            </thead>
+                            <tbody id="threatsTableBody">
+                                <!-- Dynamically loaded -->
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+                <div class="card-footer">
+                    <div class="d-flex justify-content-between align-items-center">
+                        <div>
+                            <span id="tableInfo">Loading threats...</span>
+                        </div>
+                        <div class="d-flex gap-2">
+                            <button class="btn btn-sm btn-outline-secondary" onclick="previousPage()" id="prevBtn">
+                                <i class="fas fa-chevron-left"></i> Previous
+                            </button>
+                            <span class="mx-2" id="pageInfo">Page 1 of 1</span>
+                            <button class="btn btn-sm btn-outline-secondary" onclick="nextPage()" id="nextBtn">
+                                Next <i class="fas fa-chevron-right"></i>
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Threat Analysis Charts -->
+    <div class="row mt-4">
+        <div class="col-lg-6 mb-4">
+            <div class="card h-100">
+                <div class="card-header">
+                    <h5 class="mb-0">
+                        <i class="fas fa-chart-line me-2"></i>
+                        Threats Over Time
+                    </h5>
+                </div>
+                <div class="card-body">
+                    <canvas id="threatsOverTimeChart" height="200"></canvas>
+                </div>
+            </div>
+        </div>
+        <div class="col-lg-6 mb-4">
+            <div class="card h-100">
+                <div class="card-header">
+                    <h5 class="mb-0">
+                        <i class="fas fa-chart-pie me-2"></i>
+                        Threat Sources
+                    </h5>
+                </div>
+                <div class="card-body">
+                    <canvas id="threatSourcesChart" height="200"></canvas>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Threat Detail Modal -->
+<div class="modal fade" id="threatDetailModal" tabindex="-1">
+    <div class="modal-dialog modal-lg">
+        <div class="modal-content bg-dark">
+            <div class="modal-header">
+                <h5 class="modal-title">Threat Details</h5>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body" id="threatDetailContent">
+                <!-- Loaded dynamically -->
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Close</button>
+                <button type="button" class="btn btn-danger" onclick="markAsResolved()">
+                    <i class="fas fa-check-circle me-1"></i> Mark as Resolved
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+// Threat management
+let currentPage = 1;
+let totalPages = 1;
+let pageSize = 20;
+let autoRefresh = true;
+let autoRefreshInterval;
+let threatsOverTimeChart, threatSourcesChart;
+let currentFilters = {};
+
+// Initialize
+document.addEventListener('DOMContentLoaded', function() {
+    loadThreats();
+    loadThreatCharts();
+    
+    // Setup auto-refresh
+    setupAutoRefresh();
+    
+    // Load initial filters from URL
+    loadFiltersFromURL();
+});
+
+function setupAutoRefresh() {
+    if (autoRefresh) {
+        autoRefreshInterval = setInterval(loadThreats, 15000); // 15 seconds
+    }
+}
+
+function toggleAutoRefresh() {
+    autoRefresh = !autoRefresh;
+    const btn = document.querySelector('#autoRefreshStatus');
+    
+    if (autoRefresh) {
+        btn.innerHTML = 'Auto-refresh: ON';
+        setupAutoRefresh();
+    } else {
+        btn.innerHTML = 'Auto-refresh: OFF';
+        clearInterval(autoRefreshInterval);
+    }
+}
+
+function loadFiltersFromURL() {
+    const urlParams = new URLSearchParams(window.location.search);
+    
+    if (urlParams.has('level')) {
+        document.getElementById('threatLevelFilter').value = urlParams.get('level');
+    }
+    if (urlParams.has('type')) {
+        document.getElementById('threatTypeFilter').value = urlParams.get('type');
+    }
+    if (urlParams.has('hours')) {
+        document.getElementById('timeRangeFilter').value = urlParams.get('hours');
+    }
+    if (urlParams.has('confidence')) {
+        document.getElementById('confidenceFilter').value = urlParams.get('confidence');
+    }
+}
+
+function updateURLWithFilters() {
+    const params = new URLSearchParams();
+    
+    const level = document.getElementById('threatLevelFilter').value;
+    const type = document.getElementById('threatTypeFilter').value;
+    const hours = document.getElementById('timeRangeFilter').value;
+    const confidence = document.getElementById('confidenceFilter').value;
+    
+    if (level) params.set('level', level);
+    if (type) params.set('type', type);
+    if (hours && hours !== '24') params.set('hours', hours);
+    if (confidence && confidence !== '0') params.set('confidence', confidence);
+    
+    const newUrl = window.location.pathname + (params.toString() ? '?' + params.toString() : '');
+    window.history.replaceState({}, '', newUrl);
+}
+
+async function loadThreats() {
+    try {
+        const level = document.getElementById('threatLevelFilter').value;
+        const type = document.getElementById('threatTypeFilter').value;
+        const hours = document.getElementById('timeRangeFilter').value;
+        const confidence = document.getElementById('confidenceFilter').value;
+        
+        const params = new URLSearchParams({
+            page: currentPage,
+            limit: pageSize,
+            level: level,
+            type: type,
+            hours: hours,
+            min_confidence: confidence
+        });
+        
+        const response = await fetch(`/api/threats?${params}`);
+        const data = await response.json();
+        
+        if (data.success) {
+            updateThreatsTable(data.threats);
+            totalPages = data.pages || 1;
+            updatePagination();
+            
+            // Store current filters
+            currentFilters = { level, type, hours, confidence };
+        } else {
+            showError('Failed to load threats: ' + (data.error || 'Unknown error'));
+        }
+        
+    } catch (error) {
+        console.error('Error loading threats:', error);
+        showError('Error loading threats: ' + error.message);
+    }
+}
+
+function updateThreatsTable(threats) {
+    const tbody = document.getElementById('threatsTableBody');
+    
+    if (!threats || threats.length === 0) {
+        tbody.innerHTML = `
+            <tr>
+                <td colspan="8" class="text-center py-5">
+                    <i class="fas fa-shield-alt fa-3x mb-3 text-muted"></i>
+                    <div class="h5">No threats found</div>
+                    <p class="text-muted">Try adjusting your filters or check back later.</p>
+                </td>
+            </tr>
+        `;
+        document.getElementById('tableInfo').textContent = 'No threats found';
+        return;
+    }
+    
+    tbody.innerHTML = '';
+    
+    threats.forEach(threat => {
+        const row = document.createElement('tr');
+        const timestamp = new Date(threat.timestamp).toLocaleString();
+        const threatLevel = threat.threat_level || 'info';
+        const threatLevelClass = `badge-${threatLevel}`;
+        const confidence = threat.confidence_score || 0;
+        const confidenceClass = confidence >= 80 ? 'text-danger' : 
+                               confidence >= 60 ? 'text-warning' : 
+                               confidence >= 40 ? 'text-info' : 'text-muted';
+        
+        row.innerHTML = `
+            <td>
+                <small class="text-muted">${timestamp}</small>
+            </td>
+            <td>
+                <span class="badge bg-secondary">${threat.threat_type || 'Unknown'}</span>
+            </td>
+            <td>
+                <span class="threat-badge ${threatLevelClass}">${threatLevel.toUpperCase()}</span>
+            </td>
+            <td>${threat.source || 'Unknown'}</td>
+            <td>
+                <span class="badge bg-dark">${threat.actor || 'Unknown'}</span>
+            </td>
+            <td>
+                <span class="${confidenceClass} fw-bold">${confidence}%</span>
+            </td>
+            <td>
+                <div class="text-truncate" style="max-width: 300px;" title="${threat.description || ''}">
+                    ${threat.description || 'No description'}
+                </div>
+            </td>
+            <td>
+                <button class="btn btn-sm btn-outline-info" onclick="viewThreatDetail('${threat.id || ''}')">
+                    <i class="fas fa-eye"></i>
+                </button>
+                <button class="btn btn-sm btn-outline-warning ms-1" onclick="investigateThreat('${threat.id || ''}')">
+                    <i class="fas fa-search"></i>
+                </button>
+            </td>
+        `;
+        
+        // Add click handler for entire row
+        row.style.cursor = 'pointer';
+        row.addEventListener('click', (e) => {
+            if (!e.target.closest('button')) {
+                viewThreatDetail(threat.id || '');
+            }
+        });
+        
+        tbody.appendChild(row);
+    });
+    
+    document.getElementById('tableInfo').textContent = 
+        `Showing ${threats.length} threats`;
+}
+
+function updatePagination() {
+    document.getElementById('pageInfo').textContent = `Page ${currentPage} of ${totalPages}`;
+    
+    // Enable/disable buttons
+    document.getElementById('prevBtn').disabled = currentPage <= 1;
+    document.getElementById('nextBtn').disabled = currentPage >= totalPages;
+}
+
+function previousPage() {
+    if (currentPage > 1) {
+        currentPage--;
+        loadThreats();
+    }
+}
+
+function nextPage() {
+    if (currentPage < totalPages) {
+        currentPage++;
+        loadThreats();
+    }
+}
+
+function applyFilters() {
+    currentPage = 1;
+    updateURLWithFilters();
+    loadThreats();
+    loadThreatCharts();
+}
+
+function resetFilters() {
+    document.getElementById('threatLevelFilter').value = '';
+    document.getElementById('threatTypeFilter').value = '';
+    document.getElementById('timeRangeFilter').value = '24';
+    document.getElementById('confidenceFilter').value = '0';
+    
+    currentPage = 1;
+    updateURLWithFilters();
+    loadThreats();
+    loadThreatCharts();
+}
+
+async function loadThreatCharts() {
+    try {
+        const hours = document.getElementById('timeRangeFilter').value;
+        
+        // Load timeline data
+        const timelineResponse = await fetch(`/api/charts/timeline?hours=${hours}`);
+        const timelineData = await timelineResponse.json();
+        
+        // Load sources data
+        const sourcesResponse = await fetch(`/api/charts/sources?hours=${hours}`);
+        const sourcesData = await sourcesResponse.json();
+        
+        updateCharts(timelineData, sourcesData);
+        
+    } catch (error) {
+        console.error('Error loading charts:', error);
+    }
+}
+
+function updateCharts(timelineData, sourcesData) {
+    const ctx1 = document.getElementById('threatsOverTimeChart').getContext('2d');
+    const ctx2 = document.getElementById('threatSourcesChart').getContext('2d');
+    
+    // Destroy existing charts
+    if (threatsOverTimeChart) threatsOverTimeChart.destroy();
+    if (threatSourcesChart) threatSourcesChart.destroy();
+    
+    // Timeline Chart
+    threatsOverTimeChart = new Chart(ctx1, {
+        type: 'line',
+        data: {
+            labels: timelineData.labels || [],
+            datasets: [{
+                label: 'Threats',
+                data: timelineData.data || [],
+                borderColor: '#dc3545',
+                backgroundColor: 'rgba(220, 53, 69, 0.1)',
+                borderWidth: 2,
+                fill: true,
+                tension: 0.3
+            }]
+        },
+        options: {
+            responsive: true,
+            plugins: {
+                legend: { display: false }
+            },
+            scales: {
+                y: {
+                    beginAtZero: true,
+                    grid: { color: 'rgba(255, 255, 255, 0.1)' },
+                    ticks: { color: '#adb5bd' }
+                },
+                x: {
+                    grid: { color: 'rgba(255, 255, 255, 0.1)' },
+                    ticks: { color: '#adb5bd' }
+                }
+            }
+        }
+    });
+    
+    // Sources Chart
+    threatSourcesChart = new Chart(ctx2, {
+        type: 'bar',
+        data: {
+            labels: sourcesData.labels || [],
+            datasets: [{
+                label: 'Threats by Source',
+                data: sourcesData.data || [],
+                backgroundColor: [
+                    '#dc3545', '#fd7e14', '#ffc107', '#20c997', 
+                    '#0dcaf0', '#6f42c1', '#d63384'
+                ]
+            }]
+        },
+        options: {
+            responsive: true,
+            plugins: {
+                legend: { display: false }
+            },
+            scales: {
+                y: {
+                    beginAtZero: true,
+                    grid: { color: 'rgba(255, 255, 255, 0.1)' },
+                    ticks: { color: '#adb5bd' }
+                },
+                x: {
+                    grid: { color: 'rgba(255, 255, 255, 0.1)' },
+                    ticks: { color: '#adb5bd' }
+                }
+            }
+        }
+    });
+}
+
+async function viewThreatDetail(threatId) {
+    try {
+        const response = await fetch(`/api/threats/${threatId}`);
+        const data = await response.json();
+        
+        if (data.success) {
+            displayThreatDetail(data.threat);
+        } else {
+            throw new Error(data.error || 'Failed to load threat details');
+        }
+        
+    } catch (error) {
+        console.error('Error loading threat detail:', error);
+        showError('Error loading threat details: ' + error.message);
+    }
+}
+
+function displayThreatDetail(threat) {
+    const content = document.getElementById('threatDetailContent');
+    const timestamp = new Date(threat.timestamp).toLocaleString();
+    const threatLevel = threat.threat_level || 'info';
+    const threatLevelClass = `badge-${threatLevel}`;
+    
+    content.innerHTML = `
+        <div class="row">
+            <div class="col-md-6">
+                <div class="mb-3">
+                    <h6>Threat ID</h6>
+                    <code>${threat.id || 'N/A'}</code>
+                </div>
+                
+                <div class="mb-3">
+                    <h6>Timestamp</h6>
+                    <p class="mb-0">${timestamp}</p>
+                </div>
+                
+                <div class="mb-3">
+                    <h6>Threat Level</h6>
+                    <p><span class="threat-badge ${threatLevelClass}">${threatLevel.toUpperCase()}</span></p>
+                </div>
+                
+                <div class="mb-3">
+                    <h6>Confidence Score</h6>
+                    <div class="progress" style="height: 20px;">
+                        <div class="progress-bar bg-danger" role="progressbar" 
+                             style="width: ${threat.confidence_score || 0}%">
+                            ${threat.confidence_score || 0}%
+                        </div>
+                    </div>
+                </div>
+            </div>
+            
+            <div class="col-md-6">
+                <div class="mb-3">
+                    <h6>Source</h6>
+                    <p class="mb-0">${threat.source || 'Unknown'}</p>
+                </div>
+                
+                <div class="mb-3">
+                    <h6>Actor</h6>
+                    <p class="mb-0">${threat.actor || 'Unknown'}</p>
+                </div>
+                
+                <div class="mb-3">
+                    <h6>Threat Type</h6>
+                    <p class="mb-0">
+                        <span class="badge bg-secondary">${threat.threat_type || 'Unknown'}</span>
+                    </p>
+                </div>
+                
+                <div class="mb-3">
+                    <h6>ELK Index</h6>
+                    <p class="mb-0"><small>${threat._index || 'N/A'}</small></p>
+                </div>
+            </div>
+        </div>
+        
+        <div class="row mt-3">
+            <div class="col-12">
+                <div class="mb-3">
+                    <h6>Description</h6>
+                    <div class="bg-darker p-3 rounded">
+                        <p class="mb-0">${threat.description || 'No description available'}</p>
+                    </div>
+                </div>
+                
+                ${threat.content_sample ? `
+                <div class="mb-3">
+                    <h6>Content Sample</h6>
+                    <div class="bg-darker p-3 rounded" style="max-height: 200px; overflow-y: auto;">
+                        <pre class="mb-0 text-light" style="white-space: pre-wrap; font-size: 0.875rem;">${threat.content_sample}</pre>
+                    </div>
+                </div>
+                ` : ''}
+                
+                ${threat.iocs ? `
+                <div class="mb-3">
+                    <h6>Indicators of Compromise (IoCs)</h6>
+                    <div class="bg-darker p-3 rounded">
+                        ${Object.entries(threat.iocs).map(([type, values]) => `
+                            <div class="mb-2">
+                                <small class="text-uppercase text-info">${type}</small>
+                                <div class="mt-1">
+                                    ${values.map(v => `<code class="d-block text-truncate mb-1" title="${v}">${v}</code>`).join('')}
+                                </div>
+                            </div>
+                        `).join('')}
+                    </div>
+                </div>
+                ` : ''}
+                
+                ${threat.analysis_details ? `
+                <div class="mb-3">
+                    <h6>Analysis Details</h6>
+                    <div class="bg-darker p-3 rounded">
+                        <pre class="mb-0 text-light" style="white-space: pre-wrap; font-size: 0.875rem;">${JSON.stringify(threat.analysis_details, null, 2)}</pre>
+                    </div>
+                </div>
+                ` : ''}
+            </div>
+        </div>
+    `;
+    
+    const modal = new bootstrap.Modal(document.getElementById('threatDetailModal'));
+    modal.show();
+}
+
+async function investigateThreat(threatId) {
+    // Placeholder for investigation action
+    alert(`Investigating threat ${threatId}...`);
+    // In production, this could open investigation tools or create tickets
+}
+
+async function markAsResolved() {
+    const threatId = document.querySelector('#threatDetailContent').dataset.threatId;
+    
+    if (!threatId) {
+        showError('No threat selected');
+        return;
+    }
+    
+    if (confirm('Mark this threat as resolved?')) {
+        try {
+            const response = await fetch(`/api/threats/${threatId}/resolve`, {
+                method: 'POST'
+            });
+            
+            const data = await response.json();
+            
+            if (data.success) {
+                showSuccess('Threat marked as resolved');
+                loadThreats(); // Refresh the list
+                bootstrap.Modal.getInstance(document.getElementById('threatDetailModal')).hide();
+            } else {
+                throw new Error(data.error || 'Failed to mark as resolved');
+            }
+            
+        } catch (error) {
+            console.error('Error marking threat as resolved:', error);
+            showError('Error: ' + error.message);
+        }
+    }
+}
+
+async function exportThreats() {
+    try {
+        const level = document.getElementById('threatLevelFilter').value;
+        const type = document.getElementById('threatTypeFilter').value;
+        const hours = document.getElementById('timeRangeFilter').value;
+        const confidence = document.getElementById('confidenceFilter').value;
+        
+        const params = new URLSearchParams({
+            level: level,
+            type: type,
+            hours: hours,
+            min_confidence: confidence,
+            format: 'csv'
+        });
+        
+        const response = await fetch(`/api/threats/export?${params}`);
+        
+        if (response.ok) {
+            const blob = await response.blob();
+            const url = window.URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = `threats_${new Date().toISOString().split('T')[0]}.csv`;
+            document.body.appendChild(a);
+            a.click();
+            document.body.removeChild(a);
+            window.URL.revokeObjectURL(url);
+        } else {
+            throw new Error('Export failed');
+        }
+        
+    } catch (error) {
+        console.error('Error exporting threats:', error);
+        showError('Export failed: ' + error.message);
+    }
+}
+
+function showError(message) {
+    // Create error toast
+    const toast = document.createElement('div');
+    toast.className = 'toast align-items-center text-bg-danger border-0';
+    toast.innerHTML = `
+        <div class="d-flex">
+            <div class="toast-body">
+                <i class="fas fa-exclamation-circle me-2"></i>
+                ${message}
+            </div>
+            <button type="button" class="btn-close btn-close-white me-2 m-auto" data-bs-dismiss="toast"></button>
+        </div>
+    `;
+    
+    const container = document.getElementById('toastContainer') || createToastContainer();
+    container.appendChild(toast);
+    
+    const bsToast = new bootstrap.Toast(toast);
+    bsToast.show();
+    
+    // Remove after hiding
+    toast.addEventListener('hidden.bs.toast', () => {
+        toast.remove();
+    });
+}
+
+function showSuccess(message) {
+    // Create success toast
+    const toast = document.createElement('div');
+    toast.className = 'toast align-items-center text-bg-success border-0';
+    toast.innerHTML = `
+        <div class="d-flex">
+            <div class="toast-body">
+                <i class="fas fa-check-circle me-2"></i>
+                ${message}
+            </div>
+            <button type="button" class="btn-close btn-close-white me-2 m-auto" data-bs-dismiss="toast"></button>
+        </div>
+    `;
+    
+    const container = document.getElementById('toastContainer') || createToastContainer();
+    container.appendChild(toast);
+    
+    const bsToast = new bootstrap.Toast(toast);
+    bsToast.show();
+    
+    // Remove after hiding
+    toast.addEventListener('hidden.bs.toast', () => {
+        toast.remove();
+    });
+}
+
+function createToastContainer() {
+    const container = document.createElement('div');
+    container.id = 'toastContainer';
+    container.className = 'toast-container position-fixed top-0 end-0 p-3';
+    container.style.zIndex = '1060';
+    document.body.appendChild(container);
+    return container;
+}
+
+// Handle refresh event from base template
+window.addEventListener('refreshData', function() {
+    if (autoRefresh) {
+        loadThreats();
+        loadThreatCharts();
+    }
+});
+</script>
+
+<style>
+.bg-darker {
+    background-color: #151a1f !important;
+}
+
+.toast-container {
+    z-index: 1060;
+}
+
+.progress {
+    background-color: #2d3741;
+}
+</style>
+{% endblock %}

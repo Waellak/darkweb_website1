@@ -1,0 +1,194 @@
+input {
+  # HTTP input from Python applications
+  http {
+    port => 5044
+    codec => json
+    ssl => false
+    threads => 4
+  }
+  
+  # Beats input for file logs
+  beats {
+    port => 5045
+  }
+  
+  # For future syslog integration
+  udp {
+    port => 5000
+    codec => json_lines
+  }
+}
+
+filter {
+  # Parse JSON message
+  json {
+    source => "message"
+    target => "parsed"
+  }
+  
+  # Add timestamp
+  date {
+    match => [ "timestamp", "ISO8601" ]
+    target => "@timestamp"
+    remove_field => ["timestamp"]
+  }
+  
+  # Add processing metadata
+  mutate {
+    add_field => {
+      "[@metadata][index]" => "darkweb-threats"
+      "processing_timestamp" => "%{@timestamp}"
+      "processed_by" => "logstash"
+    }
+    
+    # Rename fields for consistency
+    rename => {
+      "[parsed][source]" => "threat.source"
+      "[parsed][actor]" => "threat.actor"
+      "[parsed][threat_type]" => "threat.type"
+      "[parsed][confidence_score]" => "threat.confidence"
+      "[parsed][description]" => "event.description"
+      "[parsed][malware_hash]" => "ioc.hash"
+      "[parsed][hash_type]" => "ioc.hash_type"
+      "[parsed][forum_url]" => "source.url"
+      "[parsed][post_content]" => "content.raw"
+    }
+    
+    # Copy content for analysis
+    copy => { "[parsed][post_content]" => "message" }
+  }
+  
+  # Fingerprint for deduplication
+  if [ioc.hash] {
+    fingerprint {
+      source => "ioc.hash"
+      target => "[@metadata][fingerprint]"
+      method => "SHA256"
+    }
+  }
+  
+  # GeoIP if IP present
+  if [source_ip] {
+    geoip {
+      source => "source_ip"
+      target => "geo"
+      database => "/usr/share/logstash/vendor/geoip/GeoLite2-City.mmdb"
+    }
+  }
+  
+  # Malware detection enhancement
+  if [content.raw] {
+    # Run your malware detection logic
+    ruby {
+      code => '
+        require "json"
+        
+        # Simple keyword detection (enhance with your malware_detection.py)
+        content = event.get("content.raw") || ""
+        keywords = ["malware", "ransomware", "exploit", "0day", "backdoor", "keylogger"]
+        
+        detected_keywords = keywords.select { |kw| content.downcase.include?(kw.downcase) }
+        
+        if detected_keywords.any?
+          event.set("threat.keywords", detected_keywords)
+          event.set("threat.severity", "high") if detected_keywords.size > 2
+        end
+        
+        # Hash pattern detection
+        hash_patterns = {
+          "md5" => /\b[a-f0-9]{32}\b/i,
+          "sha1" => /\b[a-f0-9]{40}\b/i,
+          "sha256" => /\b[a-f0-9]{64}\b/i
+        }
+        
+        hash_patterns.each do |type, pattern|
+          if content.match?(pattern)
+            event.set("ioc.patterns_found", []) unless event.get("ioc.patterns_found")
+            event.get("ioc.patterns_found") << type
+          end
+        end
+      '
+    }
+  }
+  
+  # Add threat score
+  ruby {
+    code => '
+      score = 0
+      
+      # Base score from confidence
+      confidence = event.get("threat.confidence") || 0
+      score += confidence * 0.5
+      
+      # Add for keywords
+      keywords = event.get("threat.keywords") || []
+      score += keywords.size * 10
+      
+      # Add for hash patterns
+      patterns = event.get("ioc.patterns_found") || []
+      score += patterns.size * 15
+      
+      # Add for onion URLs
+      content = event.get("content.raw") || ""
+      score += 20 if content.include?(".onion")
+      
+      # Cap at 100
+      score = [score, 100].min
+      
+      event.set("threat.score", score.round(2))
+      event.set("threat.level", score > 70 ? "critical" : score > 40 ? "high" : score > 20 ? "medium" : "low")
+    '
+  }
+  
+  # Clean up
+  mutate {
+    remove_field => ["message", "parsed", "host", "@version"]
+  }
+}
+
+output {
+  # Debug output
+  stdout {
+    codec => rubydebug
+    enable_metric => false
+  }
+  
+  # Elasticsearch output with different indices based on type
+  elasticsearch {
+    hosts => ["http://elasticsearch:9200"]
+    
+    # Route to different indices
+    if [threat.type] == "malware_sale" {
+      index => "malware-threats-%{+YYYY.MM.dd}"
+    } else if [threat.type] == "data_leak" {
+      index => "data-leaks-%{+YYYY.MM.dd}"
+    } else if [threat.level] == "critical" {
+      index => "critical-threats-%{+YYYY.MM.dd}"
+    } else {
+      index => "darkweb-threats-%{+YYYY.MM.dd}"
+    }
+    
+    document_type => "_doc"
+    template => "/usr/share/logstash/templates/darkweb-template.json"
+    template_name => "darkweb-threats"
+    template_overwrite => true
+    manage_template => true
+    
+    # Retry logic
+    retry_initial_interval => 2
+    retry_max_interval => 64
+    retry_on_conflict => 3
+    
+    # Bulk settings
+    flush_size => 500
+    idle_flush_time => 5
+  }
+  
+  # Alert output for critical threats
+  if [threat.level] == "critical" {
+    file {
+      path => "/usr/share/logstash/data/alerts/critical-%{+YYYY-MM-dd}.log"
+      codec => line { format => "%{[@timestamp]} - %{threat.type} - %{threat.actor} - %{threat.score}" }
+    }
+  }
+}

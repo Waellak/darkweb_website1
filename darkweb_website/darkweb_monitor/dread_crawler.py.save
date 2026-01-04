@@ -1,0 +1,192 @@
+import requests
+from bs4 import BeautifulSoup
+from datetime import datetime
+import hashlib
+from db_config import get_connection
+import time
+from urllib.parse import urljoin
+from elk_integration.send_to_elk import send_to_elk
+# ---- TOR PROXIES ----
+proxies = {
+    'http': 'socks5h://127.0.0.1:9050',
+    'https': 'socks5h://127.0.0.1:9050'
+}
+
+# ---- API CONFIG ----
+API_URL = "http://127.0.0.1:5001/api/posts"  # Your Flask API endpoint
+MAX_RETRIES = 5
+FAILED_LOG = "failed_sites.log"
+
+# ---- DATABASE FUNCTION ----
+def insert_forum_post(source_id, post_content, author, post_date):
+    try:
+        conn = get_connection()
+        cursor = conn.cursor()
+        # Generate a hash for duplicate check
+        post_hash = hashlib.sha256(f"{author}{post_content}".encode('utf-8')).hexdigest()
+
+        # Check if post already exists
+        cursor.execute("SELECT id FROM forum_posts WHERE post_hash=%s", (post_hash,))
+        if cursor.fetchone():
+            print(f"[~] Skipped duplicate post by {author}")
+            cursor.close()
+            conn.close()
+            return
+
+        # Insert post
+        query = """
+            INSERT INTO forum_posts (source_id, post_content, author, post_date, post_hash)
+            VALUES (%s, %s, %s, %s, %s)
+        """
+        cursor.execute(query, (source_id, post_content, author, post_date, post_hash))
+        conn.commit()
+        cursor.close()
+        conn.close()
+        print(f"[+] Inserted post by {author}")
+    except Exception as err:
+        print(f"[DB ERROR] {err}")
+
+# ---- SEND TO FLASK API ----
+def send_to_api(post):
+    try:
+        response = requests.post(API_URL, json=post, timeout=10)
+        print(f"[API] {response.json()}")
+    except Exception as e:
+        print(f"[API ERROR] {e}")
+
+# ---- CRAWLER FUNCTION ----
+def crawl_dread(start_url, max_pages=1, delay=5):
+    url = start_url
+    for page_num in range(1, max_pages + 1):
+        success = False
+        for attempt in range(1, MAX_RETRIES + 1):
+            try:
+                print(f"[*] Attempt {attempt} - Fetching page: {url}")
+                response = requests.get(url, proxies=proxies, timeout=60)
+                response.raise_for_status()
+                success = True
+                break
+            except requests.exceptions.RequestException as e:
+                print(f"[Attempt {attempt} ERROR] {e}")
+                time.sleep(5)
+
+        if not success:
+            print(f"[~] Could not fetch {url}, logging for later retry")
+            with open(FAILED_LOG, "a") as f:
+                f.write(url + "\n")
+                    soup = BeautifulSoup(response.text, "html.parser")
+        posts = soup.find_all("div", class_="item")
+        print(f"[*] Found {len(posts)} posts")
+
+        for post in posts:
+            title = post.find("a", class_="title").get_text(strip=True) if post.find("a", class_="title") else "(No Title)"
+            author = post.find("div", class_="author").get_text(strip=True) if post.find("div", class_="author") else "Unknown"
+            content = post.find("div", class_="postMain").get_text(strip=True) if post.find("div", class_="postMain") else "(No Content)"
+            
+ print(f"[+] Inserted post by {author}")
+    except Exception as err:
+        print(f"[DB ERROR] {err}")
+
+# ---- SEND TO FLASK API ----
+def send_to_api(post):
+    try:
+        response = requests.post(API_URL, json=post, timeout=10)
+        print(f"[API] {response.json()}")
+    except Exception as e:
+        print(f"[API ERROR] {e}")
+
+# ---- CRAWLER FUNCTION ----
+def crawl_dread(start_url, max_pages=1, delay=5):
+    url = start_url
+    for page_num in range(1, max_pages + 1):
+        success = False
+        for attempt in range(1, MAX_RETRIES + 1):
+            try:
+                print(f"[*] Attempt {attempt} - Fetching page: {url}")
+                response = requests.get(url, proxies=proxies, timeout=60)
+                response.raise_for_status()
+                success = True
+                break
+            except requests.exceptions.RequestException as e:
+                print(f"[Attempt {attempt} ERROR] {e}")
+                time.sleep(5)
+
+        if not success:
+            print(f"[~] Could not fetch {url}, logging for later retry")
+            with open(FAILED_LOG, "a") as f:
+                f.write(url + "\n")
+            break
+
+        soup = BeautifulSoup(response.text, "html.parser")
+        posts = soup.find_all("div", class_="item")
+        print(f"[*] Found {len(posts)} posts")
+
+        for post in posts:
+            title = post.find("a", class_="title").get_text(strip=True) if post.find("a", class_="title") else "(N>
+            author = post.find("div", class_="author").get_text(strip=True) if post.find("div", class_="author") e>
+            content = post.find("div", class_="postMain").get_text(strip=True) if post.find("div", class_="postMai>
+            
+            combined_content = f"{title}\n\n{content}"
+
+            combined_content = f"{title}\n\n{content}"
+
+            # Insert into DB
+            insert_forum_post(
+                source_id=1,
+                post_content=combined_content,
+                author=author,
+                post_date=datetime.now()
+            )
+
+            # Send to Flask API
+            post_data = {
+                "title": title,
+                "content": combined_content,
+                "author": author,
+                "url": url,
+                "date": datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+            }
+            send_to_api(post_data)
+
+        # Optional: Find next page URL
+        next_page = soup.find("a", class_="next")  # adjust selector if needed
+        if next_page and 'href' in next_page.attrs:
+            url = urljoin(start_url, next_page['href'])
+            time.sleep(delay)  # polite delay
+        else:
+            print("[*] No more pages found.")
+            break
+
+# ---- ENTRY POINT ----
+if __name__ == "__main__":
+    onion_sites = [
+        "http://expyuzz4wqqyqhjn.onion",
+        "http://askonibijn6wl43mps54dlmsvmlqdwyebmj3gtatooa2ov3yxujtkcqd.onion"
+    ]
+    for site in onion_sites:
+        crawl_dread(site, max_pages=5, delay=10)
+
+# Example usage after you detect a threat
+threat_record = {
+    "source": "darkweb_forum_1",
+    "actor": "RedGroup",
+    "threat_type": "malware_sale",
+    "confidence_score": 78.5,
+    "description": "Selling malware to bypass antivirus",
+    "timestamp": "2025-11-27T12:10:00",
+    "language": "en"
+}
+
+send_to_elk(threat_record)
+ef process_post(post):
+    # Your existing NLP/AI processing
+    threat = {
+        "source": post['forum'],
+        "actor": post['author'],
+        "threat_type": post['type'],
+        "confidence_score": post['score'],
+        "description": post['content'],
+        "timestamp": post['timestamp'],
+        "language": post.get('language', 'en')
+    }
+    send_to_elk(threat)

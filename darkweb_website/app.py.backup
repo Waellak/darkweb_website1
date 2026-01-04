@@ -1,0 +1,244 @@
+"""
+DarkWeb Threat Intelligence Platform - Fixed Version
+"""
+from flask import Flask, render_template, jsonify, request
+import requests
+from datetime import datetime
+import json
+from ai_threat_classifier import get_threat_classifier
+from predictive_threats import ThreatPredictor
+from hash_intelligence import HashIntelligence
+
+# Initialize Flask app FIRST
+app = Flask(__name__)
+
+# Now define routes
+@app.route('/')
+def index():
+    """Main dashboard page"""
+    return render_template('index.html')
+
+@app.route('/api/health')
+def health():
+    """API health check"""
+    try:
+        es_status = requests.get('http://localhost:9200', timeout=2).status_code == 200
+        return jsonify({
+            'status': 'online',
+            'timestamp': datetime.now().isoformat(),
+            'services': {
+                'elasticsearch': 'online' if es_status else 'offline',
+                'flask': 'online',
+                'logstash': 'online'  # Assuming it's running
+            }
+        })
+    except:
+        return jsonify({
+            'status': 'online',
+            'timestamp': datetime.now().isoformat(),
+            'services': {
+                'elasticsearch': 'offline',
+                'flask': 'online'
+            }
+        })
+
+@app.route('/api/threats')
+def get_threats():
+    """Get threats from Elasticsearch"""
+    try:
+        response = requests.get(
+            'http://localhost:9200/darkweb-threats*/_search',
+            params={'size': 10, 'sort': '@timestamp:desc'},
+            timeout=5
+        )
+        
+        if response.status_code == 200:
+            data = response.json()
+            threats = []
+            for hit in data.get('hits', {}).get('hits', []):
+                source = hit.get('_source', {})
+                threats.append({
+                    'id': hit.get('_id'),
+                    'timestamp': source.get('@timestamp'),
+                    'threat_type': source.get('threat_type'),
+                    'source': source.get('source'),
+                    'description': source.get('description'),
+                    'confidence': source.get('confidence_score')
+                })
+            
+            return jsonify({
+                'success': True,
+                'count': len(threats),
+                'threats': threats
+            })
+        else:
+            return jsonify({'success': False, 'error': 'ES query failed'}), 500
+            
+    except Exception as e:
+        return jsonify({'success': False, 'error': str(e)}), 500
+
+@app.route('/api/threats', methods=['POST'])
+def create_threat():
+    """Create a new threat"""
+    try:
+        threat_data = request.get_json()
+        
+        # Send to Logstash
+        from elk_integration.send_to_elk import send_to_elk
+        
+        # Add timestamp if not present
+        if 'timestamp' not in threat_data:
+            threat_data['timestamp'] = datetime.now().isoformat()
+        
+        success = send_to_elk(threat_data)
+        
+        if success:
+            return jsonify({
+                'success': True,
+                'message': 'Threat sent to ELK',
+                'timestamp': threat_data['timestamp']
+            }), 201
+        else:
+            return jsonify({'success': False, 'error': 'Failed to send to ELK'}), 500
+            
+    except Exception as e:
+        return jsonify({'success': False, 'error': str(e)}), 400
+
+@app.route('/forum_posts')
+def forum_posts():
+    """Forum posts page"""
+    return render_template('forum_posts.html')
+
+@app.route('/malware')
+def malware():
+    """Malware logs page"""
+    return render_template('malware.html')
+
+@app.route('/stats')
+def stats():
+    """System statistics"""
+    try:
+        # Get Elasticsearch stats
+        es_response = requests.get('http://localhost:9200/_cat/indices?v&format=json', timeout=5)
+        indices = es_response.json() if es_response.status_code == 200 else []
+        
+        # Get threat count
+        count_response = requests.post(
+            'http://localhost:9200/darkweb-threats*/_count',
+            json={'query': {'match_all': {}}},
+            timeout=5
+        )
+        
+        threat_count = count_response.json().get('count', 0) if count_response.status_code == 200 else 0
+        
+        return jsonify({
+            'indices': indices,
+            'threat_count': threat_count,
+            'timestamp': datetime.now().isoformat()
+        })
+        
+    except Exception as e:
+        return jsonify({'error': str(e)}), 500
+
+@app.route('/elk')
+def elk_dashboard():
+    """ELK dashboard redirect"""
+    return '<script>window.location.href = "http://localhost:5601/app/dashboards";</script>'
+
+if __name__ == '__main__':
+    print("=" * 60)
+    print("DarkWeb Threat Intelligence Platform")
+    print("=" * 60)
+    print("Starting server on http://localhost:5000")
+    print("Endpoints:")
+    print("  /              - Main dashboard")
+    print("  /api/health    - System health")
+    print("  /api/threats   - Get/Create threats")
+    print("  /forum_posts   - Forum posts")
+    print("  /malware       - Malware logs")
+    print("  /stats         - System statistics")
+    print("  /elk           - ELK dashboard")
+    print("=" * 60)
+    
+    app.run(host='0.0.0.0', port=5000, debug=True)
+ Initialize AI components
+threat_classifier = get_threat_classifier()
+threat_predictor = ThreatPredictor()
+hash_intel = HashIntelligence()
+
+@app.route('/api/ai/classify', methods=['POST'])
+def ai_classify():
+    """AI classification endpoint"""
+    data = request.get_json()
+    text = data.get('text', '')
+    
+    if not text:
+        return jsonify({'error': 'No text provided'}), 400
+    
+    result = threat_classifier.classify_text(text)
+    return jsonify(result)
+
+@app.route('/api/ai/predict', methods=['GET'])
+def ai_predict():
+    """Predict future threats"""
+    try:
+        # Get historical data from Elasticsearch
+        response = requests.get(
+            'http://localhost:9200/darkweb-threats*/_search',
+            json={
+                "query": {"match_all": {}},
+                "sort": [{"@timestamp": "desc"}],
+                "size": 1000
+            },
+            timeout=10
+        )
+        
+        if response.status_code == 200:
+            data = response.json()
+            threats = []
+            for hit in data.get('hits', {}).get('hits', []):
+                source = hit.get('_source', {})
+                threats.append({
+                    'timestamp': source.get('@timestamp'),
+                    'threat_type': source.get('threat_type'),
+                    'source': source.get('source')
+                })
+            
+            # Get predictions
+            predictions = threat_predictor.predict_threat_volume(threats)
+            threat_types = threat_predictor.predict_threat_types(threats)
+            
+            return jsonify({
+                'success': True,
+                'predictions': predictions,
+                'threat_type_predictions': threat_types
+            })
+        else:
+            return jsonify({'error': 'Failed to fetch historical data'}), 500
+            
+    except Exception as e:
+        return jsonify({'error': str(e)}), 500
+
+@app.route('/api/ai/analyze-hashes', methods=['POST'])
+def analyze_hashes():
+    """AI-powered hash analysis"""
+    data = request.get_json()
+    hashes = data.get('hashes', [])
+    
+    if not hashes:
+        return jsonify({'error': 'No hashes provided'}), 400
+    
+    # Cluster similar hashes
+    clusters = hash_intel.cluster_similar_hashes(hashes)
+    
+    # Check against VirusTotal
+    vt_results = []
+    for hash_str in hashes[:5]:  # Limit to 5 checks
+        result = hash_intel.check_virustotal(hash_str)
+        vt_results.append(result)
+    
+    return jsonify({
+        'hash_clusters': clusters,
+        'virustotal_checks': vt_results,
+        'total_hashes_analyzed': len(hashes)
+    })

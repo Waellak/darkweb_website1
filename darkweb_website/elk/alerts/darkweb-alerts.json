@@ -1,0 +1,230 @@
+{
+  "alerts": [
+    {
+      "name": "Critical Malware Threat Detected",
+      "tags": ["malware", "critical", "darkweb"],
+      "consumer": "alerts",
+      "enabled": true,
+      "throttle": null,
+      "schedule": {
+        "interval": "1m"
+      },
+      "params": {
+        "searchType": "searchSource",
+        "searchSource": {
+          "index": "darkweb-threats-*",
+          "query": {
+            "query_string": {
+              "query": "threat.level:critical AND threat.type:malware_detection",
+              "analyze_wildcard": true
+            }
+          },
+          "filter": []
+        },
+        "timeWindowSize": 5,
+        "timeWindowUnit": "m",
+        "thresholdComparator": ">",
+        "threshold": [0]
+      },
+      "actions": [
+        {
+          "group": "default",
+          "id": "slack-webhook",
+          "params": {
+            "message": "🚨 CRITICAL MALWARE THREAT DETECTED\n\nThreat Type: {{context.threat_type}}\nSource: {{context.source}}\nActor: {{context.actor}}\nConfidence: {{context.confidence_score}}%\nTimestamp: {{context.timestamp}}\n\nDescription:\n{{context.description}}\n\nView in Kibana: http://localhost:5601/app/discover"
+          }
+        },
+        {
+          "group": "default",
+          "id": "email-action",
+          "params": {
+            "to": ["security-team@yourcompany.com"],
+            "subject": "🚨 Critical Malware Threat Detected",
+            "body": "A critical malware threat has been detected from dark web monitoring.\n\nDetails:\n- Threat Type: {{context.threat_type}}\n- Source: {{context.source}}\n- Actor: {{context.actor}}\n- Confidence Score: {{context.confidence_score}}%\n- Time: {{context.timestamp}}\n\nDescription: {{context.description}}\n\nPlease investigate immediately."
+          }
+        }
+      ]
+    },
+    {
+      "name": "High Confidence Data Leak Mention",
+      "tags": ["data_leak", "high", "darkweb"],
+      "consumer": "alerts",
+      "enabled": true,
+      "throttle": "1h",
+      "schedule": {
+        "interval": "5m"
+      },
+      "params": {
+        "searchType": "searchSource",
+        "searchSource": {
+          "index": "darkweb-threats-*",
+          "query": {
+            "query_string": {
+              "query": "threat.type:data_leak AND threat.confidence:>70",
+              "analyze_wildcard": true
+            }
+          },
+          "filter": []
+        },
+        "timeWindowSize": 10,
+        "timeWindowUnit": "m",
+        "thresholdComparator": ">",
+        "threshold": [0]
+      },
+      "actions": [
+        {
+          "group": "default",
+          "id": "slack-webhook",
+          "params": {
+            "message": "⚠️ HIGH CONFIDENCE DATA LEAK MENTION\n\nSource: {{context.source}}\nConfidence: {{context.confidence_score}}%\nTime: {{context.timestamp}}\n\nDescription: {{context.description}}\n\nInvestigation recommended."
+          }
+        }
+      ]
+    },
+    {
+      "name": "Multiple Malware Hashes Detected",
+      "tags": ["malware", "ioc", "hash"],
+      "consumer": "alerts",
+      "enabled": true,
+      "throttle": null,
+      "schedule": {
+        "interval": "10m"
+      },
+      "params": {
+        "searchType": "searchSource",
+        "searchSource": {
+          "index": "darkweb-threats-*",
+          "query": {
+            "query_string": {
+              "query": "ioc.hash_type:* AND threat.level:(high OR critical)",
+              "analyze_wildcard": true
+            }
+          },
+          "filter": []
+        },
+        "timeWindowSize": 15,
+        "timeWindowUnit": "m",
+        "thresholdComparator": ">",
+        "threshold": [3]
+      },
+      "actions": [
+        {
+          "group": "default",
+          "id": "slack-webhook",
+          "params": {
+            "message": "🔍 Multiple Malware Hashes Detected\n\nTime Range: Last 15 minutes\nHash Count: {{context.value}}\nSources: {{context.sources}}\n\nThis may indicate active malware distribution."
+          }
+        }
+      ]
+    },
+    {
+      "name": "New Threat Actor Detected",
+      "tags": ["actor", "threat_intel", "monitoring"],
+      "consumer": "alerts",
+      "enabled": true,
+      "throttle": "6h",
+      "schedule": {
+        "interval": "30m"
+      },
+      "params": {
+        "searchType": "searchSource",
+        "searchSource": {
+          "index": "darkweb-threats-*",
+          "query": {
+            "bool": {
+              "must_not": [
+                {
+                  "terms": {
+                    "threat.actor": ["anonymous", "unknown", "system", "tester"]
+                  }
+                }
+              ],
+              "filter": [
+                {
+                  "range": {
+                    "@timestamp": {
+                      "gte": "now-30m"
+                    }
+                  }
+                }
+              ]
+            }
+          },
+          "filter": []
+        },
+        "timeWindowSize": 30,
+        "timeWindowUnit": "m",
+        "thresholdComparator": ">",
+        "threshold": [0]
+      },
+      "actions": [
+        {
+          "group": "default",
+          "id": "slack-webhook",
+          "params": {
+            "message": "👤 New Threat Actor Detected\n\nActor: {{context.actor}}\nSource: {{context.source}}\nThreat Type: {{context.threat_type}}\nTime: {{context.timestamp}}\n\nThis actor was not seen before in the last 24 hours."
+          }
+        }
+      ]
+    },
+    {
+      "name": "Crawler Failure Alert",
+      "tags": ["crawler", "monitoring", "infrastructure"],
+      "consumer": "alerts",
+      "enabled": true,
+      "throttle": "1h",
+      "schedule": {
+        "interval": "15m"
+      },
+      "params": {
+        "searchType": "searchSource",
+        "searchSource": {
+          "index": "darkweb-threats-*",
+          "query": {
+            "query_string": {
+              "query": "threat.type:crawl_stats AND event.description:\"Crawl completed\"",
+              "analyze_wildcard": true
+            }
+          },
+          "filter": []
+        },
+        "timeWindowSize": 2,
+        "timeWindowUnit": "h",
+        "thresholdComparator": "<",
+        "threshold": [1]
+      },
+      "actions": [
+        {
+          "group": "default",
+          "id": "slack-webhook",
+          "params": {
+            "message": "🚫 CRAWLER NOT DETECTED\n\nNo crawler activity detected in the last 2 hours.\n\nPossible issues:\n- Crawler process stopped\n- Tor proxy not working\n- Network issues\n- Target sites down\n\nPlease check crawler status immediately."
+          }
+        }
+      ]
+    }
+  ],
+  "actions": [
+    {
+      "id": "slack-webhook",
+      "actionTypeId": ".slack",
+      "name": "Slack Webhook",
+      "config": {
+        "webhookUrl": "https://hooks.slack.com/services/YOUR/SLACK/WEBHOOK"
+      }
+    },
+    {
+      "id": "email-action",
+      "actionTypeId": ".email",
+      "name": "Email Alert",
+      "config": {
+        "host": "smtp.gmail.com",
+        "port": 587,
+        "secure": false,
+        "from": "darkweb-alerts@yourcompany.com",
+        "user": "your-email@gmail.com",
+        "password": "your-app-password"
+      }
+    }
+  ]
+}
